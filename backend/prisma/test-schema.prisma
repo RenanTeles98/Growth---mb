@@ -1,0 +1,53 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  projects         Project[]
+  socialAccounts   SocialAccount[]
+  campaigns        Campaign[]
+  hypotheses       Hypothesis[]
+  diagnoses        Diagnosis[]
+  learnings        Learning[]
+  dataSources      DataSource[]
+  funnelMetrics    FunnelMetric[]
+  northStarMetrics NorthStarMetric[]
+  trackedLinks     TrackedLink[]
+  landingPages     LandingPage[]
+  notifications    Notification[]
+  comments         Comment[]
+  assignments      Assignment[]      @relation("AssignedTo")
+  assignedTasks    Assignment[]      @relation("AssignedBy")
+  automationRules  AutomationRule[]
+}
+
+// --- PROJECTS (Multi-Project Support) ---
+
+model Project {
+  id          String   @id @default(uuid())
+  userId      String
+  name        String
+  description String?
+  domain      String?
+  logo        String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, isActive])
+}

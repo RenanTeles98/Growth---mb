@@ -1,0 +1,56 @@
+model TrackedLink {
+  id            String   @id @default(uuid())
+  userId        String
+  shortCode     String   @unique
+  originalUrl   String   @db.Text
+  campaignName  String
+  channel       String?  // INSTAGRAM, EMAIL, QR_CODE, etc.
+  utmSource     String?
+  utmMedium     String?
+  utmCampaign   String?
+  utmContent    String?
+  utmTerm       String?
+  clicks        Int      @default(0)
+  uniqueClicks  Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User     @relation(fields: [userId], references: [id])
+  clickEvents   ClickEvent[]
+}
+
+model ClickEvent {
+  id            String   @id @default(uuid())
+  linkId        String
+  ipAddress     String?
+  userAgent     String?  @db.Text
+  referer       String?  @db.Text
+  country       String?
+  city          String?
+  device        String?  // MOBILE, DESKTOP, TABLET
+  clickedAt     DateTime @default(now())
+
+  link          TrackedLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+}
+
+model LandingPage {
+  id            String   @id @default(uuid())
+  userId        String
+  slug          String   @unique
+  title         String
+  description   String?  @db.Text
+  content       String   @db.Text // HTML content
+  metaTitle     String?
+  metaDescription String? @db.Text
+  ogImage       String?
+  favicon       String?
+  customCss     String?  @db.Text
+  customJs      String?  @db.Text
+  published     Boolean  @default(false)
+  views         Int      @default(0)
+  conversions   Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User     @relation(fields: [userId], references: [id])
+}

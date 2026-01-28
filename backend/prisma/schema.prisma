@@ -1,0 +1,543 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  projects         Project[]
+  socialAccounts   SocialAccount[]
+  campaigns        Campaign[]
+  hypotheses       Hypothesis[]
+  diagnoses        Diagnosis[]
+  learnings        Learning[]
+  dataSources      DataSource[]
+  funnelMetrics    FunnelMetric[]
+  northStarMetrics NorthStarMetric[]
+  trackedLinks     TrackedLink[]
+  landingPages     LandingPage[]
+  notifications    Notification[]
+  comments         Comment[]
+  assignments      Assignment[]      @relation("AssignedTo")
+  assignedTasks    Assignment[]      @relation("AssignedBy")
+  automationRules  AutomationRule[]
+}
+
+// --- Organic Traffic ---
+
+model SocialPlatform {
+  id        String   @id @default(uuid())
+  name      String   @unique // Instagram, Facebook, LinkedIn, TikTok
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  accounts SocialAccount[]
+}
+
+model SocialAccount {
+  id             String    @id @default(uuid())
+  platformId     String
+  userId         String
+  name           String
+  accessToken    String?
+  refreshToken   String?
+  tokenExpiresAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  platform     SocialPlatform    @relation(fields: [platformId], references: [id])
+  user         User              @relation(fields: [userId], references: [id])
+  publications PostPublication[]
+}
+
+model Content {
+  id             String   @id @default(uuid())
+  title          String
+  body           String?  @db.Text
+  format         String? // REELS, CAROUSEL, IMAGE, TEXT
+  pillar         String? // EDUCATIONAL, ENTERTAINMENT, ETC.
+  objective      String? // Required: AWARENESS, ENGAGEMENT, CONVERSION
+  expectedMetric String? // Required metric
+  hypothesisId   String? // Link to hypothesis when applicable
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  publications PostPublication[]
+}
+
+model PostPublication {
+  id              String    @id @default(uuid())
+  contentId       String
+  socialAccountId String
+  scheduledFor    DateTime?
+  publishedAt     DateTime?
+  status          String    @default("DRAFT") // DRAFT, SCHEDULED, PUBLISHED, FAILED
+  platformPostId  String? // ID returned by the API
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  content       Content       @relation(fields: [contentId], references: [id])
+  socialAccount SocialAccount @relation(fields: [socialAccountId], references: [id])
+}
+
+// --- Paid Traffic ---
+
+model AdPlatform {
+  id        String   @id @default(uuid())
+  name      String   @unique // Meta Ads, Google Ads, TikTok Ads
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  adAccounts AdAccount[]
+}
+
+model AdAccount {
+  id         String   @id @default(uuid())
+  platformId String
+  externalId String? // ID on the platform
+  name       String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  platform  AdPlatform @relation(fields: [platformId], references: [id])
+  campaigns Campaign[]
+}
+
+model Campaign {
+  id           String    @id @default(uuid())
+  adAccountId  String
+  userId       String?
+  name         String
+  objective    String?
+  status       String    @default("PAUSED")
+  budget       Decimal?
+  startDate    DateTime?
+  endDate      DateTime?
+  hypothesisId String? // Link to hypothesis
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  requestingUser User?     @relation(fields: [userId], references: [id])
+  adAccount      AdAccount @relation(fields: [adAccountId], references: [id])
+  adSets         AdSet[]
+}
+
+model AdSet {
+  id         String   @id @default(uuid())
+  campaignId String
+  name       String
+  status     String   @default("PAUSED")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  campaign Campaign @relation(fields: [campaignId], references: [id])
+  ads      Ad[]
+}
+
+model Creative {
+  id        String   @id @default(uuid())
+  name      String
+  type      String // IMAGE, VIDEO
+  url       String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  experimentVariants ExperimentVariant[]
+  ads                Ad[]
+  variants           Variant[]
+}
+
+model Ad {
+  id         String @id @default(uuid())
+  adSetId    String
+  creativeId String
+  name       String
+  status     String @default("PAUSED")
+
+  // Metrics snapshot
+  ctr         Float?
+  cpc         Float?
+  cpa         Float?
+  conversions Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  adSet    AdSet    @relation(fields: [adSetId], references: [id])
+  creative Creative @relation(fields: [creativeId], references: [id])
+}
+
+// --- DIAGNOSIS LAYER (NEW) ---
+
+model Diagnosis {
+  id             String   @id @default(uuid())
+  userId         String
+  bottleneck     String   @db.Text // Required: identified bottleneck
+  limitingMetric String // Required: metric that's limiting
+  funnelStage    String // ACQUISITION | CONVERSION | RETENTION
+  observations   String?  @db.Text // Qualitative observations
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user       User         @relation(fields: [userId], references: [id])
+  hypotheses Hypothesis[]
+}
+
+// --- V2 FEATURES ---
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  type      String // EXPERIMENT_COMPLETE, DECISION_PENDING, INTEGRATION_ERROR, etc.
+  title     String
+  message   String   @db.Text
+  link      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+model Comment {
+  id           String   @id @default(uuid())
+  userId       String
+  experimentId String?
+  hypothesisId String?
+  learningId   String?
+  content      String   @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+model Assignment {
+  id           String    @id @default(uuid())
+  userId       String
+  assignedBy   String
+  experimentId String?
+  hypothesisId String?
+  dueDate      DateTime?
+  status       String    @default("PENDING") // PENDING, IN_PROGRESS, COMPLETED
+  createdAt    DateTime  @default(now())
+
+  user     User @relation(fields: [userId], references: [id], name: "AssignedTo")
+  assigner User @relation(fields: [assignedBy], references: [id], name: "AssignedBy")
+}
+
+model AutomationRule {
+  id         String   @id @default(uuid())
+  userId     String
+  name       String
+  trigger    String // EXPERIMENT_SIGNIFICANT, EXPERIMENT_LOSING, etc.
+  action     String // SCALE, PAUSE, NOTIFY, etc.
+  conditions Json // { "confidence": ">95", "improvement": ">20" }
+  enabled    Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+// --- Laboratory (Experimentation) - ENHANCED ---
+
+model Hypothesis {
+  id             String   @id @default(uuid())
+  userId         String
+  diagnosisId    String? // REQUIRED in business logic (optional for migration)
+  problem        String   @db.Text
+  assumption     String   @db.Text
+  proposedAction String   @db.Text
+  expectedResult String   @db.Text
+  primaryMetric  String
+  channel        String?
+  expectedImpact Float?
+  iceScore       Float? // ICE prioritization score
+  status         String   @default("PENDING") // PENDING, TESTING, VALIDATED, INVALIDATED
+  customPriority Int? // For manual drag-and-drop ordering
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  owner       User         @relation(fields: [userId], references: [id])
+  diagnosis   Diagnosis?   @relation(fields: [diagnosisId], references: [id])
+  experiments Experiment[]
+  learnings   Learning[]
+}
+
+model Experiment {
+  id                 String    @id @default(uuid())
+  hypothesisId       String
+  name               String
+  type               String // AB, ABC, MULTIVARIATE
+  testedVariable     String?
+  startDate          DateTime?
+  endDate            DateTime?
+  completionCriteria String?   @db.Text
+  status             String    @default("PLANNED") // PLANNED, RUNNING, COMPLETED, STOPPED
+  successMetric      String?
+  decisionCriteria   String?   @db.Text
+  resultSummary      String?   @db.Text
+  winnerVariantId    String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  hypothesis  Hypothesis          @relation(fields: [hypothesisId], references: [id])
+  variants    ExperimentVariant[]
+  results     ExperimentResult[]
+  learning    Learning?
+  newVariants Variant[]
+}
+
+model ExperimentVariant {
+  id           String  @id @default(uuid())
+  experimentId String
+  creativeId   String?
+  name         String // "Control", "Variant A"
+  trafficSplit Int? // Percentage
+  isWinner     Boolean @default(false)
+
+  // Results
+  impressions Int @default(0)
+  clicks      Int @default(0)
+  conversions Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  experiment Experiment @relation(fields: [experimentId], references: [id])
+  creative   Creative?  @relation(fields: [creativeId], references: [id])
+}
+
+// --- NEW MODELS FOR SCIENTIFIC WORKFLOW ---
+
+// Variant (Enhanced for A/B testing)
+model Variant {
+  id             String   @id @default(uuid())
+  experimentId   String
+  name           String // Control, Variant A, Variant B
+  description    String?  @db.Text
+  creativeId     String?
+  copy           String?  @db.Text
+  targetAudience String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  experiment Experiment      @relation(fields: [experimentId], references: [id])
+  creative   Creative?       @relation(fields: [creativeId], references: [id])
+  metrics    VariantMetric[]
+}
+
+// Variant Metrics (Time-series data)
+model VariantMetric {
+  id         String   @id @default(uuid())
+  variantId  String
+  metricName String // impressions, clicks, conversions, etc.
+  value      Float
+  recordedAt DateTime @default(now())
+
+  variant Variant @relation(fields: [variantId], references: [id])
+}
+
+// Experiment Results (Statistical analysis)
+model ExperimentResult {
+  id            String   @id @default(uuid())
+  experimentId  String
+  primaryMetric String
+  controlValue  Float
+  variantValue  Float
+  improvement   Float // % improvement
+  confidence    Float // Statistical confidence
+  sampleSize    Int
+  duration      Int // days
+  createdAt     DateTime @default(now())
+
+  experiment Experiment @relation(fields: [experimentId], references: [id])
+}
+
+// Learning (Memory Layer)
+model Learning {
+  id           String   @id @default(uuid())
+  experimentId String   @unique
+  hypothesisId String
+  userId       String
+  result       String // VALIDATED | INVALIDATED | INCONCLUSIVE
+  keyLearning  String   @db.Text // Required
+  whatToRepeat String   @db.Text // Required
+  whatToAvoid  String   @db.Text // Required
+  nextStep     String   @db.Text // Required
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  experiment Experiment @relation(fields: [experimentId], references: [id])
+  hypothesis Hypothesis @relation(fields: [hypothesisId], references: [id])
+  user       User       @relation(fields: [userId], references: [id])
+}
+
+// --- DATA INTEGRATION LAYER ---
+
+// Data Integrations (Instagram, Meta Ads, etc.)
+model DataSource {
+  id           String    @id @default(uuid())
+  userId       String
+  platform     String // INSTAGRAM | META_ADS | GOOGLE_ADS
+  accessToken  String // Encrypted
+  refreshToken String? // Encrypted
+  expiresAt    DateTime?
+  lastSync     DateTime?
+  status       String // ACTIVE | ERROR | DISCONNECTED
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id])
+  syncLogs SyncLog[]
+}
+
+model SyncLog {
+  id           String   @id @default(uuid())
+  dataSourceId String
+  syncedAt     DateTime @default(now())
+  recordsCount Int
+  status       String // SUCCESS | ERROR
+  errorMessage String?  @db.Text
+
+  dataSource DataSource @relation(fields: [dataSourceId], references: [id])
+}
+
+// Funnel Metrics (Normalized across all channels)
+model FunnelMetric {
+  id         String   @id @default(uuid())
+  userId     String
+  stage      String // ACQUISITION | CONVERSION | RETENTION
+  metricName String // reach, impressions, clicks, conversions, etc.
+  value      Float
+  channel    String // INSTAGRAM | META_ADS | GOOGLE_ADS | ORGANIC
+  recordedAt DateTime @default(now())
+  sourceId   String? // Link to original post/campaign
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+// North Star Metric (Head of Growth)
+model NorthStarMetric {
+  id           String   @id @default(uuid())
+  userId       String
+  metricName   String
+  currentValue Float
+  targetValue  Float
+  period       String // WEEKLY | MONTHLY | QUARTERLY
+  updatedAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+// --- MARKETING TOOLS ---
+
+model TrackedLink {
+  id           String   @id @default(uuid())
+  userId       String
+  shortCode    String   @unique
+  originalUrl  String   @db.Text
+  campaignName String
+  channel      String?
+  utmSource    String?
+  utmMedium    String?
+  utmCampaign  String?
+  utmContent   String?
+  utmTerm      String?
+  clicks       Int      @default(0)
+  uniqueClicks Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user        User         @relation(fields: [userId], references: [id])
+  clickEvents ClickEvent[]
+}
+
+model ClickEvent {
+  id        String   @id @default(uuid())
+  linkId    String
+  ipAddress String?
+  userAgent String?  @db.Text
+  referer   String?  @db.Text
+  country   String?
+  city      String?
+  device    String?
+  clickedAt DateTime @default(now())
+
+  link TrackedLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+}
+
+model LandingPage {
+  id              String   @id @default(uuid())
+  userId          String
+  slug            String   @unique
+  title           String
+  description     String?  @db.Text
+  content         String   @db.Text
+  metaTitle       String?
+  metaDescription String?  @db.Text
+  ogImage         String?
+  favicon         String?
+  customCss       String?  @db.Text
+  customJs        String?  @db.Text
+  published       Boolean  @default(false)
+  views           Int      @default(0)
+  conversions     Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+// --- PROJECTS (Multi-Project Support) ---
+
+model Project {
+  id          String   @id @default(uuid())
+  userId      String
+  name        String
+  description String?
+  domain      String?
+  logo        String?
+  isActive    Boolean  @default(true)
+  
+  // Onboarding Data
+  businessType      String?  // "local", "ecommerce", "services", "b2b", "other"
+  segment           String?
+  companyName       String?
+  website           String?
+  city              String?
+  region            String?
+  salesModel        String?  // "presencial", "online", "hibrido"
+  averageTicket     Float?
+  mainObjective     String?  // "sales", "traffic", "leads", "retention"
+  goalNext3Months   String?
+  mainChannel       String?  // "instagram", "whatsapp", "paid", "referral", "other"
+  
+  // Funnel Mapping
+  acquisitionChannels String[] @default([])
+  engagementChannels  String[] @default([])
+  conversionChannels  String[] @default([])
+  
+  onboardingCompleted Boolean @default(false)
+  onboardingStep      Int     @default(0)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, isActive])
+}

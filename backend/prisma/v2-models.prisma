@@ -1,0 +1,52 @@
+model Notification {
+  id          String   @id @default(uuid())
+  userId      String
+  type        String   // EXPERIMENT_COMPLETE, DECISION_PENDING, INTEGRATION_ERROR, etc.
+  title       String
+  message     String   @db.Text
+  link        String?
+  read        Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [userId], references: [id])
+}
+
+model Comment {
+  id            String   @id @default(uuid())
+  userId        String
+  experimentId  String?
+  hypothesisId  String?
+  learningId    String?
+  content       String   @db.Text
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User     @relation(fields: [userId], references: [id])
+}
+
+model Assignment {
+  id            String   @id @default(uuid())
+  userId        String
+  assignedBy    String
+  experimentId  String?
+  hypothesisId  String?
+  dueDate       DateTime?
+  status        String   @default("PENDING") // PENDING, IN_PROGRESS, COMPLETED
+  createdAt     DateTime @default(now())
+
+  user          User     @relation(fields: [userId], references: [id], name: "AssignedTo")
+  assigner      User     @relation(fields: [assignedBy], references: [id], name: "AssignedBy")
+}
+
+model AutomationRule {
+  id          String   @id @default(uuid())
+  userId      String
+  name        String
+  trigger     String   // EXPERIMENT_SIGNIFICANT, EXPERIMENT_LOSING, etc.
+  action      String   // SCALE, PAUSE, NOTIFY, etc.
+  conditions  Json     // { "confidence": ">95", "improvement": ">20" }
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [userId], references: [id])
+}
